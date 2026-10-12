@@ -11,6 +11,9 @@ cargo install --path .
 ## 用法
 
 ```sh
+clr disk                          # 磁盘总容量、已用、可用（含可清除空间）和使用率
+clr cpu                           # 平均负载和占用 CPU 最多的应用
+clr cpu --clean                   # 勾选要退出的应用（发送 SIGTERM，正常退出）
 clr junk                          # 缓存、日志、Xcode、iOS 备份、废纸篓、开发工具缓存
 clr junk --category dev,xcode     # 只看某些类别
 clr large --min 1G --older 90d    # 90 天没访问过的 1G 以上文件

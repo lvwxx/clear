@@ -536,3 +536,42 @@ fn projects_finds_build_artifacts_and_cleans_them() {
     assert!(env.home.join("code/app/Cargo.toml").exists());
     assert!(env.home.join("notes/target/keep.txt").exists());
 }
+
+#[test]
+fn disk_reports_volume_usage() {
+    let env = Env::new();
+    let (code, v) = env.json(&["disk"]);
+    assert_eq!(code, 0);
+    let total = v["total"].as_u64().unwrap();
+    let used = v["used"].as_u64().unwrap();
+    let available = v["available"].as_u64().unwrap();
+    assert!(total > 0);
+    assert_eq!(used + available, total);
+    assert!(v["purgeable"].as_u64().unwrap() <= available);
+    let percent = v["percent"].as_f64().unwrap();
+    assert!((0.0..=100.0).contains(&percent));
+
+    env.clr().args(["disk", "--clean"]).assert().code(2);
+}
+
+#[test]
+fn cpu_lists_processes_and_refuses_yes() {
+    let env = Env::new();
+    let (code, v) = env.json(&["cpu", "--min", "0"]);
+    assert_eq!(code, 0);
+    assert!(v["cores"].as_u64().unwrap() > 0);
+    assert_eq!(v["load"].as_array().unwrap().len(), 3);
+    let procs = v["processes"].as_array().unwrap();
+    assert!(procs.len() <= 15);
+    // 测试进程自己和它的祖先不能出现在可退出的列表里
+    let me = std::process::id() as u64;
+    assert!(procs.iter().all(|p| {
+        !p["pids"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|pid| pid.as_u64() == Some(me))
+    }));
+
+    env.clr().args(["cpu", "--clean", "--yes"]).assert().code(2);
+}

@@ -1,4 +1,6 @@
 mod clean;
+mod cpu;
+mod disk;
 mod dupes;
 mod finding;
 mod junk;
@@ -55,6 +57,20 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Cmd {
+    /// 查看平均负载和占用 CPU 最多的应用，加 --clean 选择要退出的应用
+    Cpu {
+        /// 只列出 CPU 占用不低于这个百分比的应用（100 表示占满一个核）
+        #[arg(long, default_value_t = 1.0)]
+        min: f64,
+        /// 列出的数量
+        #[arg(long, default_value_t = 15)]
+        top: usize,
+    },
+    /// 查看磁盘总容量、已用、可用空间和使用率
+    Disk {
+        /// 查看这个路径所在的卷，默认 HOME
+        path: Option<PathBuf>,
+    },
     /// 按规则库扫描缓存、日志、Xcode、开发工具缓存等垃圾文件
     Junk {
         /// 只扫描这些类别，逗号分隔（cache,logs,xcode,ios-backup,trash,dev）
@@ -126,6 +142,21 @@ fn run(cli: Cli) -> Result<ExitCode> {
         bail!("--json 与 --clean 同时使用时必须加 --yes");
     }
     let home = home_dir()?;
+    if let Cmd::Cpu { min, top } = &cli.cmd {
+        return run_cpu(&cli, *min, *top);
+    }
+    if let Cmd::Disk { path } = &cli.cmd {
+        if cli.clean {
+            bail!("disk 命令只查看空间，不支持 --clean");
+        }
+        let usage = disk::usage(&resolve_root(path.as_deref(), &home)?)?;
+        if cli.json {
+            disk::print_json(&usage);
+        } else {
+            disk::print(&usage);
+        }
+        return Ok(ExitCode::SUCCESS);
+    }
     // 只在交互终端里显示进度行，JSON 或重定向输出时保持干净
     let stats = if !cli.json && std::io::stderr().is_terminal() {
         Stats::with_progress(progress::Progress::new(&home))
@@ -135,6 +166,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
 
     // large 结果是用户自己的文件，默认不勾选；其余默认全选
     let (findings, preselect) = match &cli.cmd {
+        Cmd::Cpu { .. } | Cmd::Disk { .. } => unreachable!("cpu、disk 已在前面处理"),
         Cmd::Junk { category } => {
             let rules = rules::load(&home)?;
             (junk::scan(&rules, category, &home, &stats), true)
@@ -264,6 +296,44 @@ fn run(cli: Cli) -> Result<ExitCode> {
         }
         report::print_outcome(&outcome, &home, !cli.permanent);
     }
+    Ok(if outcome.failed.is_empty() {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(1)
+    })
+}
+
+fn run_cpu(cli: &Cli, min: f64, top: usize) -> Result<ExitCode> {
+    let load = cpu::load();
+    let procs = cpu::scan(min, top)?;
+    if !cli.clean {
+        if cli.json {
+            cpu::print_json(&load, &procs, None);
+        } else {
+            cpu::print(&load, &procs);
+        }
+        return Ok(ExitCode::SUCCESS);
+    }
+    if cli.yes {
+        bail!("cpu --clean 不支持 --yes，避免一次退出所有应用");
+    }
+    if procs.is_empty() {
+        println!("{}", console::style("没有占用 CPU 较高的进程。").dim());
+        return Ok(ExitCode::SUCCESS);
+    }
+    if !std::io::stdin().is_terminal() {
+        bail!("非交互终端下无法选择要退出的应用");
+    }
+    let labels: Vec<String> = procs.iter().map(cpu::label).collect();
+    let memory: Vec<u64> = procs.iter().map(|p| p.memory).collect();
+    let chosen = select::multi_select(&labels, &memory, false)?.unwrap_or_default();
+    if chosen.is_empty() {
+        println!("{}", console::style("没有选中任何应用。").dim());
+        return Ok(ExitCode::SUCCESS);
+    }
+    let selected: Vec<&cpu::Proc> = chosen.into_iter().map(|i| &procs[i]).collect();
+    let outcome = cpu::quit(&selected);
+    cpu::print_outcome(&outcome);
     Ok(if outcome.failed.is_empty() {
         ExitCode::SUCCESS
     } else {
