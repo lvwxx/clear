@@ -1,0 +1,19 @@
+# Homebrew formula 模板。release workflow 会替换 @VERSION@ 和 @SHA256@，
+# 写到 lvwxx/homebrew-tap 的 Formula/clr.rb。
+class Clr < Formula
+  desc "Disk cleanup CLI for macOS"
+  homepage "https://github.com/lvwxx/clear"
+  url "https://github.com/lvwxx/clear/releases/download/v@VERSION@/clr-macos-universal.tar.gz"
+  version "@VERSION@"
+  sha256 "@SHA256@"
+
+  depends_on :macos
+
+  def install
+    bin.install "clr"
+  end
+
+  test do
+    assert_match version.to_s, shell_output("#{bin}/clr --version")
+  end
+end

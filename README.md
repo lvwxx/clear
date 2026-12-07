@@ -4,9 +4,35 @@ A disk cleanup CLI for macOS. The command is `clr`. By default it only scans and
 
 ## Install
 
+Homebrew:
+
+```sh
+brew install lvwxx/tap/clr
+```
+
+Or with the install script (installs to `/usr/local/bin` if writable, otherwise `~/.local/bin`):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/lvwxx/clear/main/install.sh | sh
+```
+
+Set `CLR_VERSION=v0.1.0` to pin a version or `CLR_INSTALL_DIR=...` to choose the directory.
+
+From source:
+
 ```sh
 cargo install --path .
 ```
+
+## Releasing
+
+Bump `version` in `Cargo.toml`, commit, then push a matching tag:
+
+```sh
+git tag v0.1.0 && git push origin v0.1.0
+```
+
+The `release` workflow builds a universal (arm64 + x86_64) binary, publishes it to GitHub Releases, and updates the formula in `lvwxx/homebrew-tap` when the `TAP_TOKEN` secret is set.
 
 ## Usage
 
