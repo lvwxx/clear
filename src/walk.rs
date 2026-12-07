@@ -183,6 +183,7 @@ pub fn device(path: &Path) -> Option<u64> {
 /// 每读一个目录就把它报给进度行。
 fn walker(root: &Path, root_dev: u64, skip: Skip, stats: &Stats) -> WalkDir {
     let progress = stats.progress.clone();
+    let root_path = root.to_path_buf();
     WalkDir::new(root)
         .follow_links(false)
         .skip_hidden(false)
@@ -195,6 +196,10 @@ fn walker(root: &Path, root_dev: u64, skip: Skip, stats: &Stats) -> WalkDir {
                     continue;
                 }
                 let path = child.path();
+                // 扫描根目录本身也会经过这里；用户明确指定的根目录不跳过
+                if path == root_path {
+                    continue;
+                }
                 if skip.matches(&path) || device(&path).is_some_and(|d| d != root_dev) {
                     child.read_children = None;
                 }

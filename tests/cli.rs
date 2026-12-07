@@ -379,6 +379,31 @@ fn dupes_skips_dependency_dirs_by_default() {
 }
 
 #[test]
+fn dupes_skips_trash_and_tool_dirs() {
+    let env = Env::new();
+    let content = vec![6u8; 2 << 20];
+    // 同一个工具装了两份，废纸篓里还有一份旧的
+    env.write_bytes(".codex/packages/standalone/releases/1.0/bin/codex", &content);
+    env.write_bytes(".codex/packages/daemon/releases/1.0/bin/codex", &content);
+    env.write_bytes(".Trash/codex", &content);
+    env.write_bytes("Downloads/codex", &content);
+
+    let (_, v) = env.json(&["dupes"]);
+    assert_eq!(env.paths(&v), Vec::<String>::new());
+
+    // --include-deps 扫工具目录，但废纸篓里的那份仍不参与比较
+    let (_, v) = env.json(&["dupes", "--include-deps"]);
+    let paths = env.paths(&v);
+    assert_eq!(paths.len(), 2, "{paths:?}");
+    assert!(paths.iter().all(|p| !p.starts_with(".Trash")), "{paths:?}");
+
+    // 明确指定工具目录作为扫描根目录时照常扫描
+    let root = env.home.join(".codex");
+    let (_, v) = env.json(&["dupes", root.to_str().unwrap()]);
+    assert_eq!(v["findings"].as_array().unwrap().len(), 1);
+}
+
+#[test]
 fn uninstall_finds_app_by_localized_display_name() {
     let env = Env::new();
     fake_app(

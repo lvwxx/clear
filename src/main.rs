@@ -115,7 +115,7 @@ enum Cmd {
         /// 不跳过 ~/Library
         #[arg(long)]
         include_library: bool,
-        /// 不跳过依赖目录（node_modules、~/.gvm、~/go/pkg/mod、~/.cargo、~/.rustup、~/.npm）
+        /// 不跳过依赖和工具目录（node_modules、~/go/pkg/mod、HOME 下的隐藏目录如 ~/.codex、~/.cargo）；~/.Trash 始终跳过
         #[arg(long)]
         include_deps: bool,
     },
@@ -203,8 +203,12 @@ fn run(cli: Cli) -> Result<ExitCode> {
         } => {
             let root = resolve_root(path.as_deref(), &home)?;
             let mut skip = default_skip(&home, *include_library);
+            // 废纸篓里的文件路径短，会被当成「保留」的那份，反而把还在用的副本删掉
+            skip.dirs.push(home.join(".Trash"));
             if !include_deps {
                 skip_deps(&mut skip, &home);
+                // ~/.codex 等工具目录里同一版本装了好几份，删掉任何一份工具就坏了
+                skip.dirs.extend(hidden_dirs(&home));
             }
             (dupes::scan(&root, *min, &skip, &stats), true)
         }
